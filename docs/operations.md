@@ -1,7 +1,7 @@
 # Activation and security boundary
 
-No live configuration, widget, sender registration, DNS write or mail is created
-by source builds. There is no automatic deployment or newly added hosted CI.
+The GitHub-hosted source workflow verifies the module and Worker source.
+Production activation follows the site-specific procedure below.
 
 Before enabling an origin:
 
