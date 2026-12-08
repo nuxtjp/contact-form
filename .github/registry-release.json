@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "repository": "nuxtjp/contact-form",
+  "defaultBranch": "main",
+  "requiredWorkflows": ["verify.yml"],
+  "packages": [
+    {
+      "ecosystem": "npm",
+      "manifest": "packages/nuxt-contact-form/package.json",
+      "name": "@nuxtjp/contact-form",
+      "installDirectory": "."
+    }
+  ]
+}
