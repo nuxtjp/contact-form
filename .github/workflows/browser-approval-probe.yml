@@ -1,0 +1,67 @@
+name: Browser approval probe
+
+# This probe never builds, tags, deploys or publishes a package.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Request the no-op approval or observe it
+        type: choice
+        options: [request, observe]
+        default: request
+      request_run:
+        description: Source run ID (set by the request job)
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  request:
+    if: >-
+      github.repository == 'nuxtjp/contact-form' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'coela-oss' &&
+      github.run_attempt == '1' &&
+      inputs.phase == 'request'
+    permissions:
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Ask the workflow identity to run the no-op probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -n --arg request_run "$GITHUB_RUN_ID" \
+            '{ref:"main", inputs:{phase:"observe",request_run:$request_run}}' |
+            gh api --method POST \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/browser-approval-probe.yml/dispatches" \
+              --input -
+
+  identity:
+    if: >-
+      github.repository == 'nuxtjp/contact-form' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.phase == 'observe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Reject runs started as a human or without a request
+        env:
+          REQUEST_RUN: ${{ inputs.request_run }}
+        shell: bash
+        run: |
+          [[ "$GITHUB_ACTOR" == 'github-actions[bot]' ]] ||
+            { printf 'Unexpected dispatch actor: %s\n' "$GITHUB_ACTOR"; exit 1; }
+          [[ "$REQUEST_RUN" =~ ^[0-9]+$ ]]
+          printf 'Dispatch actor: %s; source run: %s\n' "$GITHUB_ACTOR" "$REQUEST_RUN"
+
+  approval-only:
+    needs: identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    environment: browser-approval-probe
+    steps:
+      - name: Finish without side effects
+        run: echo "Browser approval accepted. Nothing was built or published."
