@@ -1,8 +1,9 @@
 # Contact form
 
-A standalone Nuxt form module and Rust/WebAssembly Cloudflare receiver. Nuxt module
-0.1.0 is published; the Graph-based Worker 0.3.0 is a source candidate and has not
-been deployed to production.
+A standalone Nuxt form module and Rust/WebAssembly Cloudflare receiver. The Nuxt
+module is available as [`@nuxtjp/contact-form` on npm](https://www.npmjs.com/package/@nuxtjp/contact-form).
+The Graph-based Worker 0.3.0 is a separate source candidate and has not been deployed
+to production.
 GitHub Actions verifies the Nuxt module and Rust Worker source on pull requests
 and main. The full local build and browserless Worker checks are listed below.
 

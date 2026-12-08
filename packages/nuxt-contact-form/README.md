@@ -1,8 +1,17 @@
-# @nuxtjp/contact-form — unpublished candidate
+# @nuxtjp/contact-form
 
 Nuxt module with an explicit `<NuxtContactForm />` placement; it never injects
-forms on all pages. The standalone repository playground enables **preview mode only** at
-`/contact`. The package is private until release acceptance.
+forms on all pages. The npm package contains the Nuxt module only. It does not
+install, deploy, or enable the separate Cloudflare receiver.
+
+```sh
+npm install @nuxtjp/contact-form
+```
+
+Register the module in `nuxt.config.ts`, add `<NuxtContactForm />` to the chosen
+page, and leave `contactForm.mode` set to `preview` until the receiver and
+site policy are ready. Preview never sends submissions. The standalone
+repository playground is preview-only at `/contact`.
 
 Fields: email, subject, message. The privacy acknowledgment is separate from the
 legal basis for processing. No attachments, analytics, input persistence or
@@ -20,7 +29,7 @@ export default defineNuxtConfig({
  contactForm: {
   mode: 'live',
   endpoint: 'https://YOUR-API/v1/submissions',
-  siteKey: 'hat-corporate',
+  siteKey: 'YOUR-SERVER-CONFIGURED-SITE-KEY',
   turnstileSiteKey: 'PUBLIC-TURNSTILE-SITE-KEY',
   policyVersion: 'POLICY-ID@FULL-GIT-COMMIT',
   privacyUrl: '/privacy/'
@@ -50,8 +59,8 @@ email/subject/message plus siteKey/submissionId/policyVersion/turnstileToken.
 Client-side restrictions are UX only; bypassing this component cannot bypass the
 server checks. Restrict the site CSP connect-src/frame-src/script-src to the
 chosen API and official Turnstile requirements; native form-action can be none.
-No public site, endpoint, DNS record, Turnstile widget or mail binding is enabled
-by this source candidate.
+Installing this package does not enable a public endpoint, DNS record,
+Turnstile widget, or mail binding.
 
 Local checks (from the repository root):
 
