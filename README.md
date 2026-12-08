@@ -78,3 +78,5 @@ that invocation; ordinary admission/provider errors are still explicitly
 handled, and unknown delivery is never automatically retried. No custom panic
 recovery or runtime is introduced. `--no-opt` skips the optional Binaryen pass;
 Cargo release optimization remains enabled.
+
+[npm module release procedure](docs/npm-release.md)

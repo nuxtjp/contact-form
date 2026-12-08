@@ -1,0 +1,118 @@
+name: Release contact form npm package
+
+on:
+  push:
+    tags: ['npm/nuxtjp--contact-form/v*']
+  pull_request:
+    paths:
+      - '.github/registry-release.json'
+      - '.github/scripts/**'
+      - '.github/workflows/publish-npm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contact-form-npm-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
+  prepare:
+    if: github.event_name != 'pull_request' && github.ref_type == 'tag' && github.event.repository.private == false
+    needs: contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      archive-name: ${{ steps.archive.outputs.archive-name }}
+      archive-sha256: ${{ steps.archive.outputs.archive-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Admit one unpublished version at the exact successful main CI commit
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_plan.py npm
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - run: npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.0 pnpm@10.29.3
+      - name: Build and pack only the Nuxt module without a publication credential
+        env:
+          PACKAGE_DIRECTORY: ${{ steps.plan.outputs.directory }}
+          NUXT_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm build:module
+          git diff --exit-code
+          mkdir "$RUNNER_TEMP/npm-release"
+          (cd "$PACKAGE_DIRECTORY" && npm pack --ignore-scripts --workspaces=false --pack-destination "$RUNNER_TEMP/npm-release")
+      - name: Bind archive identity and digest
+        id: archive
+        run: python3 .github/scripts/archive_binding.py prepare npm "$RUNNER_TEMP/npm-release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: npm-release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/npm-release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: vars.REGISTRY_PUBLISH_ENABLED == 'true' && vars.NPM_PUBLICATION_MODE == 'direct'
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-public
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.1'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/npm-release
+      - name: Verify the exact prepared archive
+        env:
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.prepare.outputs.archive-sha256 }}
+        run: python3 .github/scripts/archive_binding.py verify npm "$RUNNER_TEMP/npm-release"
+      - name: Publish with the exact npm Trusted Publisher and verify registry integrity
+        env:
+          NODE_AUTH_TOKEN: ''
+          NPM_TOKEN: ''
+          ARCHIVE_NAME: ${{ needs.prepare.outputs.archive-name }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.prepare.outputs.archive-sha256 }}
+        run: |
+          set -euo pipefail
+          npm publish "$RUNNER_TEMP/npm-release/$ARCHIVE_NAME" --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org
+          python3 .github/scripts/archive_binding.py registry npm "$RUNNER_TEMP/npm-release"
+          cat "$RUNNER_TEMP/npm-release/release-receipt.json" >> "$GITHUB_STEP_SUMMARY"
