@@ -1,0 +1,71 @@
+name: Request npm release approval
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable npm release tag (npm/nuxtjp--contact-form/vX.Y.Z)
+        type: string
+        required: true
+      expected_sha:
+        description: Full SHA of the reviewed main commit
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  admit:
+    if: >-
+      github.repository == 'nuxtjp/contact-form' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'coela-oss' &&
+      github.triggering_actor == 'coela-oss' &&
+      github.run_attempt == '1' &&
+      github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      tag: ${{ steps.admit.outputs.tag }}
+      sha: ${{ steps.admit.outputs.sha }}
+    steps:
+      - name: Bind an existing tag to the reviewed main commit and successful CI
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          REQUEST_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^npm/nuxtjp--contact-form/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$REQUEST_SHA" =~ ^[a-f0-9]{40}$ && "$REQUEST_SHA" == "$GITHUB_SHA" ]]
+          ref="refs/tags/$TAG"
+          refs="$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}")"
+          sha="$(awk -v ref="$ref" '$2 == ref { base = $1 } $2 == ref "^{}" { peeled = $1 } END { print peeled ? peeled : base }' <<< "$refs")"
+          [[ "$sha" == "$REQUEST_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?head_sha=$sha&event=push&branch=main&per_page=10" |
+            jq -e --arg sha "$sha" '.workflow_runs[0] |
+              .head_sha == $sha and .head_branch == "main" and .event == "push" and
+              .status == "completed" and .conclusion == "success"' >/dev/null
+          printf 'tag=%s\nsha=%s\n' "$TAG" "$sha" >> "$GITHUB_OUTPUT"
+          printf 'Requesting browser approval for `%s` at `%s`.\n' "$TAG" "$sha" >> "$GITHUB_STEP_SUMMARY"
+
+  dispatch:
+    needs: admit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Start the exact tag as the workflow identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.admit.outputs.tag }}
+          REQUEST_SHA: ${{ needs.admit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          jq -n --arg tag "$TAG" --arg sha "$REQUEST_SHA" --arg run "$GITHUB_RUN_ID" \
+            '{ref:$tag, inputs:{expected_sha:$sha,request_run:$run}}' |
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/publish-npm.yml/dispatches" --input -
