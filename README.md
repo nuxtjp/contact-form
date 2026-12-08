@@ -81,3 +81,16 @@ recovery or runtime is introduced. `--no-opt` skips the optional Binaryen pass;
 Cargo release optimization remains enabled.
 
 [npm module release procedure](docs/npm-release.md)
+
+## npm release approval
+
+Maintainers select an existing stable `npm/nuxtjp--contact-form/vX.Y.Z` tag and
+its full SHA in **Actions → Request npm release approval** on `main`. The tag
+must resolve to that run's `main` commit with successful source verification.
+The resulting release run checks the request and prepares the archive without
+npm credentials. Only its `npm-public` environment can request the npm OIDC
+token, after browser approval. `NPM_BROWSER_PUBLISH_TAG` must match that exact
+tag and `NPM_PUBLICATION_MODE` must be `direct`; leave the legacy
+`REGISTRY_PUBLISH_ENABLED` unset for this repository. Clear the exact-tag gate
+after release verification. A `main` merge or tag creation alone does not
+publish a package.

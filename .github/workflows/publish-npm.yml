@@ -1,14 +1,22 @@
 name: Release contact form npm package
 
 on:
-  push:
-    tags: ['npm/nuxtjp--contact-form/v*']
   pull_request:
     paths:
       - '.github/registry-release.json'
       - '.github/scripts/**'
       - '.github/workflows/publish-npm.yml'
+      - '.github/workflows/request-npm-release.yml'
   workflow_dispatch:
+    inputs:
+      request_run:
+        description: Run ID of the protected main release request
+        type: string
+        required: true
+      expected_sha:
+        description: Full verified commit SHA selected by the request
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -28,7 +36,15 @@ jobs:
       - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
 
   prepare:
-    if: github.event_name != 'pull_request' && github.ref_type == 'tag' && github.event.repository.private == false
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'nuxtjp/contact-form' &&
+      github.actor == 'github-actions[bot]' &&
+      github.triggering_actor == 'github-actions[bot]' &&
+      github.run_attempt == '1' &&
+      github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'npm/nuxtjp--contact-form/v') &&
+      github.event.repository.private == false
     needs: contract
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -44,6 +60,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the protected main request and the selected SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_RUN: ${{ inputs.request_run }}
+          REQUEST_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUEST_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REQUEST_RUN" |
+            python3 .github/scripts/browser_release_origin.py
       - name: Admit one unpublished version at the exact successful main CI commit
         id: plan
         env:
@@ -77,7 +103,8 @@ jobs:
           retention-days: 7
 
   publish:
-    if: vars.REGISTRY_PUBLISH_ENABLED == 'true' && vars.NPM_PUBLICATION_MODE == 'direct'
+    # Use an exact-tag gate. Leave the legacy global toggle off for old refs.
+    if: vars.NPM_BROWSER_PUBLISH_TAG == github.ref_name && vars.NPM_PUBLICATION_MODE == 'direct'
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 10
